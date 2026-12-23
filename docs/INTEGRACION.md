@@ -214,7 +214,7 @@ npx expo-doctor   # dentro de apps/demo
 
 Prueba en un Android real con Expo Go:
 
-1. Abre el enlace del túnel o `npm run demo:tunnel`.
+1. Abre el enlace del túnel o `npm run demo:tunnel` (usa `exps://` para el túnel HTTPS y un subdominio sin guiones bajos).
 2. Espera a que el estado sea **Listo** y aparezca el anuncio.
 3. Cambia la posición entre arriba, abajo y modal.
 4. Toca **Ver en Apklis** y comprueba que se abre la ficha en el navegador o en la app de Apklis.

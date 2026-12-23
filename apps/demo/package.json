@@ -19,7 +19,7 @@
   },
   "scripts": {
     "start": "expo start --port 8081",
-    "start:tunnel": "expo start --tunnel ngrok --port 8081",
+    "start:tunnel": "EXPO_TUNNEL_SUBDOMAIN=anuncios-apklis-demo-7c4b expo start --tunnel ngrok --port 8081",
     "typecheck": "tsc --noEmit",
     "android": "expo start --android",
     "ios": "expo start --ios",

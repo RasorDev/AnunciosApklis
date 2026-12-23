@@ -12,11 +12,14 @@ Librería para **React Native (Android)** que muestra anuncios de las aplicacion
 
 El enlace de Expo Go se publica al iniciar el túnel de Metro:
 
-Abre este enlace desde **Expo Go** en tu Android:
+Abre este enlace desde **Expo Go** en tu Android (funciona con datos móviles o desde otra red, no requiere estar en la misma Wi-Fi):
 
-**`exp://u5psgbi-tecno_cuban-8081.exp.direct`**
+**`exps://anuncios-apklis-demo-7c4b.ngrok.io`**
 
-El túnel está activo mientras siga en ejecución el proceso iniciado en este entorno (se puede comprobar con `curl -I http://127.0.0.1:8081`). Si deja de responder, ejecuta `npm run demo:tunnel` y abre el enlace `exp://...` que muestre Expo. El enlace es temporal y no sustituye a una publicación.
+- Usa `exps://` (con `s`), porque el túnel es HTTPS.
+- El subdominio `anuncios-apklis-demo-7c4b` evita guiones bajos en el hostname: Android no resuelve nombres como `..._...exp.direct` (el nombre de usuario de Expo era `tecno_cuban`).
+- `npm run demo:tunnel` fija `EXPO_TUNNEL_SUBDOMAIN=anuncios-apklis-demo-7c4b` para que el enlace sea estable en cada arranque.
+- El túnel está activo mientras siga en ejecución el proceso iniciado en este entorno (se puede comprobar con `curl -I http://127.0.0.1:8081`). Si deja de responder, ejecuta `npm run demo:tunnel` y abre el enlace `exps://...` que imprima Expo. El enlace es temporal y no sustituye a una publicación.
 
 Para arrancarla en local:
 
