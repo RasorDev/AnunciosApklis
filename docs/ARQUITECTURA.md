@@ -10,7 +10,7 @@ App anfitriona
                  ├─ store SQLite (expo-sqlite, base dedicada)
                  ├─ catálogo paginado (fetch + timeout + validación)
                  ├─ motor de filtros, rotación, límites y tiempos
-                 ├─ AdOverlay (snackbar top/bottom o modal)
+                 ├─ AdOverlay (toast top/bottom; tarjeta pulsable y botón ×)
                  └─ children (la app anfitriona)
 ```
 
@@ -20,7 +20,7 @@ Principios:
 - **Sin estado externo.** No hay Redux, Zustand, React Query, axios ni ORM.
 - **Sin código nativo propio.** React Native + `expo-sqlite` + `react-native-safe-area-context`; funciona en Expo Go.
 - **Aislar lo cambiante.** La forma del JSON de Apklis solo se conoce en `catalog/fetchDeveloperCatalog.ts`; las URLs solo viven en `.env`/configuración.
-- **Fallar cerrado.** Sin configuración válida o sin caché vigente no se muestran anuncios.
+- **Fallar cerrado.** Sin configuración válida o sin catálogo guardado no se muestran anuncios; si hay catálogo guardado, un fallo de actualización no lo borra.
 
 ## Estructura de la librería
 
@@ -36,7 +36,7 @@ packages/react-native-apklis-ads/
 │   ├── storage/types.ts                 Interfaz AdStore
 │   ├── storage/SqliteAdStore.ts         Implementación SQLite y migraciones
 │   ├── ui/ApklisAdsProvider.tsx         Orquestación, temporizadores y contexto
-│   ├── ui/AdOverlay.tsx                 UI snackbar/modal
+│   ├── ui/AdOverlay.tsx                 UI del toast (top/bottom)
 │   └── utils/                           Plantillas de URL y validación HTTPS
 ├── tests/                               Pruebas unitarias con node:test + tsx
 ├── tsconfig.json / tsconfig.build.json
@@ -79,10 +79,10 @@ CREATE TABLE apklis_ads_daily_impressions (
 ## Flujo de arranque
 
 1. El provider crea el `AdStore` y lanza en paralelo la lectura de caché, última app mostrada y contador diario.
-2. Si la caché es del mismo desarrollador y `now - fetchedAt <= cacheMaxStaleMs`, se publica como estado `ready` y se programa un anuncio a `initialDelayMs`.
-3. Si no hay caché del desarrollador o `now - fetchedAt >= cacheTtlMs`, se llama a `refreshCatalog()`.
-4. Si no hay caché utilizable y la descarga falla, el estado pasa a `error`, no se programan anuncios y se emite el diagnóstico. Si había caché válida, se mantiene `ready` con el aviso.
-5. Con el catálogo en memoria, cada intento de mostrar aplica filtros, comprueba límites, elige la siguiente app y registra la impresión. Antes de mostrar también comprueba que la caché no supere `cacheMaxStaleMs`; si la supera, no muestra y fuerza una actualización.
+2. Si la caché es del mismo desarrollador, se publica como estado `ready` y se programa un anuncio a `initialDelayMs`, sin importar su antigüedad.
+3. Si no hay caché del mismo desarrollador o `now - fetchedAt >= catalogRefreshIntervalMs` (24 h por defecto), se llama a `refreshCatalog()` en segundo plano. La comprobación se repite al volver al primer plano; no hay temporizador periódico mientras la app sigue abierta.
+4. Si no hay caché y la descarga falla, el estado pasa a `error`, no se programan anuncios y se emite el diagnóstico. Si había caché, se mantiene `ready` con el último catálogo y solo se emite el aviso.
+5. Con el catálogo en memoria, cada intento de mostrar aplica filtros, comprueba límites, elige la siguiente app y registra la impresión. La caché guardada nunca se descarta por antigüedad: solo se reemplaza cuando una descarga completa y válida termina correctamente.
 
 ## Descarga del catálogo
 
@@ -97,7 +97,7 @@ CREATE TABLE apklis_ads_daily_impressions (
 - Deduplica por `package_name` conservando la última aparición y el orden de inserción.
 - La función acepta un `fetchImpl` inyectable para pruebas; en producción usa el `fetch` global.
 
-El resultado solo se escribe en SQLite si la función termina sin lanzar. Después se actualizan `appsRef`, `cacheFetchedAtRef`, `appCount`, `status` y el temporizador de refresco.
+El resultado solo se escribe en SQLite si la función termina sin lanzar. Después se actualizan `appsRef`, `cacheFetchedAtRef` (que persiste la hora de la última actualización correcta), `appCount`, `status` y, si no había intento programado, el siguiente anuncio. Un fallo no modifica `cacheFetchedAtRef` ni borra la caché, así que el siguiente intento de actualización automática se hará en la próxima apertura o vuelta al primer plano.
 
 ## Motor de anuncios
 
@@ -113,7 +113,8 @@ El resultado solo se escribe en SQLite si la función termina sin lanzar. Despu�
 - Contador de sesión: en memoria, empieza en 0 en cada proceso. Se incrementa al mostrar, igual que el diario.
 - Contador diario: se lee de SQLite al arrancar y al cambiar el día local (`YYYY-MM-DD`).
 - `computeNextDelayMs`: `timeout` y `background` → `intervalMs`; `dismissed`, `action` y `catalog` → `max(intervalMs, cooldownMs)`.
-- En `top`/`bottom`, un temporizador de `visibleMs` cierra el anuncio con motivo `timeout`. En `modal` no se crea.
+- `shouldRefreshCatalog(fetchedAt, now, refreshIntervalMs)`: devuelve `true` si no hay caché (`fetchedAt === null`) o si `now - fetchedAt >= refreshIntervalMs`; por defecto el intervalo es 24 h.
+- En `top` y `bottom`, un temporizador de `visibleMs` cierra el anuncio con motivo `timeout`.
 
 ### Estados y temporizadores (`ui/ApklisAdsProvider.tsx`)
 
@@ -121,20 +122,20 @@ Estados del provider: `disabled`, `loading`, `ready`, `error`.
 
 - Un único temporizador de intento (`attemptTimerRef`) y una fecha `nextDueAtRef`; las llamadas automáticas vencidas antes de tiempo reprograman en lugar de mostrar.
 - `showLockRef` evita dos intentos concurrentes mientras se espera a SQLite.
-- Temporizador de ocultación (`hideTimerRef`), de refresco (`refreshTimerRef`) y promesa en curso (`refreshPromiseRef`) para deduplicar actualizaciones.
+- Temporizador de ocultación (`hideTimerRef`) y promesa en curso (`refreshPromiseRef`) para deduplicar actualizaciones. No hay temporizador de refresco periódico ni reintento automático tras un fallo.
 - `AppState`:
   - Al salir de `active`: se cancela el intento, se cierra el anuncio visible con motivo `background` y se guarda la próxima fecha.
-  - Al volver a `active`: se refresca si la caché está vencida, se recarga el contador si cambió el día y se programa `max(nextDueAt, now + initialDelayMs)`.
-- Un fallo de refresco con caché existente reintenta en `min(cacheTtlMs, 5 min)`.
+  - Al volver a `active`: si `shouldRefreshCatalog` indica que toca, se lanza la actualización silenciosa; se recarga el contador si cambió el día y se programa `max(nextDueAt, now + initialDelayMs)`.
+- La última actualización correcta (`fetchedAt`) se persiste en SQLite y solo cambia cuando una descarga completa se guarda con éxito.
 
 ## Interfaz
 
 `AdOverlay` es un componente sin estado de negocio:
 
-- **Snackbar (`top`/`bottom`)**: tarjeta flotante absoluta con icono (o inicial), nombre, subtítulo, botón ×, botón **Ver en Apklis** y tarjeta pulsable. Aparece con animación de opacidad y desplazamiento. Respeta el área segura mediante `SafeAreaInsetsContext` con reserva de ceros.
-- **Modal (`modal`)**: `Modal` transparente con fondo atenuado, tarjeta centrada, botón ×, cierre al pulsar el fondo y `onRequestClose` para el botón atrás de Android. Sin autocierre.
-- Textos configurables con marcadores `{developer}` y `{name}` en el subtítulo. Etiquetas de accesibilidad en botones.
+- **Toast (`top` o `bottom`)**: tarjeta flotante absoluta con icono (o inicial), nombre y subtítulo. Toda la tarjeta es pulsable para abrir la ficha en Apklis; el único botón es la × de cerrar, situada en la esquina superior derecha. Aparece con animación de opacidad y desplazamiento. Respeta el área segura mediante `SafeAreaInsetsContext` con reserva de ceros. No hay modal, fondo atenuado, botón de acción ni botón de compra.
+- Textos configurables con marcadores `{developer}` y `{name}` en el subtítulo y texto del botón de cierre. Etiquetas de accesibilidad en la tarjeta y en el botón de cerrar.
 - Si el icono falla o no cumple la política de hosts, se muestra la inicial del nombre.
+- Colores configurables: fondo, título, subtítulo y borde del toast, más `cornerRadius`; no se leen del tema de la app anfitriona salvo que esta los pase en la configuración.
 
 El provider reutiliza un `SafeAreaProvider` existente o crea uno propio con `initialWindowMetrics`, de modo que la app anfitriona no necesita configuración extra para áreas seguras.
 
@@ -149,11 +150,11 @@ El provider reutiliza un `SafeAreaProvider` existente o crea uno propio con `ini
 
 ## Pruebas y verificaciones
 
-- `packages/react-native-apklis-ads/tests/config.test.ts`: validación, valores por defecto, rangos y errores.
-- `tests/filters.test.ts`: filtros, exclusión de app anfitriona, rotación, límites, retardos y día local.
+- `packages/react-native-apklis-ads/tests/config.test.ts`: validación, valores por defecto, rangos, intervalo de actualización y errores.
+- `tests/filters.test.ts`: filtros, exclusión de app anfitriona, rotación, límites, retardos, día local y regla de actualización de 24 h.
 - `tests/catalog.test.ts`: paginación, normalización, deduplicación, política de iconos, HTTP, red, timeout, truncado, `maxPages` y codificación del desarrollador.
 - `tests/utils.test.ts`: plantillas y validación HTTPS.
-- Ejecución: `npm test` (39 pruebas, `tsx --test`).
+- Ejecución: `npm test` (42 pruebas, `tsx --test`).
 - Tipos: `npm run typecheck` (compila la librería y revisa librería + demo en modo estricto).
 - Bundle Android: `npx expo export --platform android` desde `apps/demo` para comprobar que Metro resuelve el paquete del workspace.
 - Compatibilidad Expo: `npx expo install --check` y `npx expo-doctor`.
@@ -164,7 +165,8 @@ No hay pruebas instrumentadas en dispositivo dentro de este entorno (no hay Andr
 ## Decisiones y descartes
 
 - **API interna en vez de scraping o WebView.** La web de Apklis es una SPA Angular; el recurso JSON que consume (`v2/application/?owner_username=...`) devuelve los campos necesarios. No se promete estabilidad de contrato.
-- **Un solo CTA, sin compra.** El objetivo es promocionar apps y llevar a la ficha; el flujo de compra nativo de Apklis queda fuera.
+- **Un solo gesto, sin compra.** El anuncio solo se cierra o se toca para abrir la ficha; no hay CTA adicional ni flujo de compra nativo de Apklis.
+- **Actualización silenciosa al abrir.** Se intenta al arrancar o volver al primer plano si no hay caché o si pasaron 24 h desde la última descarga correcta; el catálogo anterior nunca se borra por un fallo ni por antigüedad y no se refresca en bucle mientras la app permanece abierta.
 - **SQLite dedicado.** Permite persistir rotación, caché y límites diarios sin añadir backend ni estado externo.
 - **Configuración validada por la app anfitriona.** La librería no depende de `process.env` ni de Expo, lo que facilita su uso en cualquier app React Native Android.
 - **Snapshot completo del catálogo.** Descargar todas las páginas antes de reemplazar evita mezclar páginas de distintas versiones y perder apps ante fallos parciales.

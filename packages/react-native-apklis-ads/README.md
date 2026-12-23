@@ -2,8 +2,10 @@
 
 Anuncios configurables para promocionar las aplicaciones de un desarrollador de Apklis dentro de una app Android hecha con React Native y Expo. Usa SQLite (`expo-sqlite`) para cachear el catálogo, recordar la rotación y limitar las impresiones por sesión y por día.
 
-- Posiciones: `top`, `bottom` y `modal`.
-- Un solo toque en la tarjeta o en **Ver en Apklis** abre la ficha de la app; no hay botón de compra.
+- Posiciones: `top` y `bottom`.
+- El anuncio solo tiene botón de cerrar (×). Tocar la tarjeta abre la ficha de la app en Apklis; no hay botón de compra ni botón de acción adicional.
+- El catálogo se actualiza en segundo plano al abrir la app o volver al primer plano solo si no hay caché o si pasaron 24 h desde la última actualización correcta (configurable). Si falla o no hay Internet, se conserva el último catálogo guardado.
+- Colores del toast configurables por la app anfitriona (`background`, `title`, `subtitle`, `border` y `cornerRadius`).
 - Sin backend propio y sin código nativo: funciona en Expo Go.
 - La app anfitriona mapea sus variables `.env` a `createConfigFromEnv`; la librería no lee `.env`.
 
@@ -41,23 +43,19 @@ const config: ApklisAdsConfig | null = createConfigFromEnv({
   themeBackground: process.env.EXPO_PUBLIC_APKLIS_THEME_BACKGROUND,
   themeTitle: process.env.EXPO_PUBLIC_APKLIS_THEME_TITLE,
   themeSubtitle: process.env.EXPO_PUBLIC_APKLIS_THEME_SUBTITLE,
-  themeAccent: process.env.EXPO_PUBLIC_APKLIS_THEME_ACCENT,
-  themeAccentText: process.env.EXPO_PUBLIC_APKLIS_THEME_ACCENT_TEXT,
   themeBorder: process.env.EXPO_PUBLIC_APKLIS_THEME_BORDER,
-  themeBackdrop: process.env.EXPO_PUBLIC_APKLIS_THEME_BACKDROP,
   cornerRadius: process.env.EXPO_PUBLIC_APKLIS_CORNER_RADIUS,
   initialDelayMs: process.env.EXPO_PUBLIC_APKLIS_INITIAL_DELAY_MS,
   intervalMs: process.env.EXPO_PUBLIC_APKLIS_INTERVAL_MS,
   visibleMs: process.env.EXPO_PUBLIC_APKLIS_VISIBLE_MS,
   cooldownMs: process.env.EXPO_PUBLIC_APKLIS_COOLDOWN_MS,
   requestTimeoutMs: process.env.EXPO_PUBLIC_APKLIS_REQUEST_TIMEOUT_MS,
-  cacheTtlMs: process.env.EXPO_PUBLIC_APKLIS_CACHE_TTL_MS,
-  cacheMaxStaleMs: process.env.EXPO_PUBLIC_APKLIS_CACHE_MAX_STALE_MS,
+  catalogRefreshIntervalMs:
+    process.env.EXPO_PUBLIC_APKLIS_CATALOG_REFRESH_INTERVAL_MS,
   maxPerSession: process.env.EXPO_PUBLIC_APKLIS_MAX_PER_SESSION,
   maxPerDay: process.env.EXPO_PUBLIC_APKLIS_MAX_PER_DAY,
   maxPages: process.env.EXPO_PUBLIC_APKLIS_MAX_PAGES,
   subtitleTemplate: process.env.EXPO_PUBLIC_APKLIS_SUBTITLE_TEMPLATE,
-  actionLabel: process.env.EXPO_PUBLIC_APKLIS_ACTION_LABEL,
   closeLabel: process.env.EXPO_PUBLIC_APKLIS_CLOSE_LABEL,
 });
 

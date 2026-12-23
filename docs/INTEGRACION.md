@@ -70,23 +70,19 @@ export const apklisAdsEnv: ApklisAdsEnvSource = {
   themeBackground: process.env.EXPO_PUBLIC_APKLIS_THEME_BACKGROUND,
   themeTitle: process.env.EXPO_PUBLIC_APKLIS_THEME_TITLE,
   themeSubtitle: process.env.EXPO_PUBLIC_APKLIS_THEME_SUBTITLE,
-  themeAccent: process.env.EXPO_PUBLIC_APKLIS_THEME_ACCENT,
-  themeAccentText: process.env.EXPO_PUBLIC_APKLIS_THEME_ACCENT_TEXT,
   themeBorder: process.env.EXPO_PUBLIC_APKLIS_THEME_BORDER,
-  themeBackdrop: process.env.EXPO_PUBLIC_APKLIS_THEME_BACKDROP,
   cornerRadius: process.env.EXPO_PUBLIC_APKLIS_CORNER_RADIUS,
   initialDelayMs: process.env.EXPO_PUBLIC_APKLIS_INITIAL_DELAY_MS,
   intervalMs: process.env.EXPO_PUBLIC_APKLIS_INTERVAL_MS,
   visibleMs: process.env.EXPO_PUBLIC_APKLIS_VISIBLE_MS,
   cooldownMs: process.env.EXPO_PUBLIC_APKLIS_COOLDOWN_MS,
   requestTimeoutMs: process.env.EXPO_PUBLIC_APKLIS_REQUEST_TIMEOUT_MS,
-  cacheTtlMs: process.env.EXPO_PUBLIC_APKLIS_CACHE_TTL_MS,
-  cacheMaxStaleMs: process.env.EXPO_PUBLIC_APKLIS_CACHE_MAX_STALE_MS,
+  catalogRefreshIntervalMs:
+    process.env.EXPO_PUBLIC_APKLIS_CATALOG_REFRESH_INTERVAL_MS,
   maxPerSession: process.env.EXPO_PUBLIC_APKLIS_MAX_PER_SESSION,
   maxPerDay: process.env.EXPO_PUBLIC_APKLIS_MAX_PER_DAY,
   maxPages: process.env.EXPO_PUBLIC_APKLIS_MAX_PAGES,
   subtitleTemplate: process.env.EXPO_PUBLIC_APKLIS_SUBTITLE_TEMPLATE,
-  actionLabel: process.env.EXPO_PUBLIC_APKLIS_ACTION_LABEL,
   closeLabel: process.env.EXPO_PUBLIC_APKLIS_CLOSE_LABEL,
 };
 ```
@@ -148,15 +144,27 @@ export default function App() {
 ## 5. Comportamiento de los anuncios
 
 1. Al montar, el provider abre la base SQLite dedicada y lee la caché, la última app mostrada y el contador diario.
-2. Si la caché pertenece al mismo desarrollador y no supera `cacheMaxStaleMs`, la usa de inmediato. Si ha superado `cacheTtlMs`, lanza una actualización en segundo plano sin borrar lo que ya funciona.
-3. Si no hay caché utilizable, descarga el catálogo paginado. Solo reemplaza la caché cuando ha descargado **todas** las páginas y la respuesta es válida. Un fallo de red, un timeout, un estado HTTP incorrecto o una respuesta truncada conservan la caché anterior y generan un diagnóstico.
+2. Si la caché pertenece al mismo desarrollador, se usa de inmediato aunque sea antigua: nunca se descarta por su fecha. Si no hay caché o ya pasaron al menos `catalogRefreshIntervalMs` (24 h por defecto) desde la última descarga correcta, lanza una actualización silenciosa en segundo plano.
+3. La descarga solo reemplaza la caché cuando ha descargado **todas** las páginas y la respuesta es válida. Si no hay Internet, hay un timeout, un estado HTTP incorrecto o una respuesta truncada, se conserva el último catálogo guardado (en SQLite y en memoria), se emite un diagnóstico y los anuncios siguen funcionando. No hay reintento periódico mientras la app permanece abierta: se vuelve a comprobar al abrirla, al volver al primer plano o al llamar a `refreshCatalog()`.
 4. Filtra: por defecto entran todas las apps del desarrollador; si `allowPackages` no está vacía, solo esas; luego se quitan `excludePackages` y siempre `currentAppPackage`. Si no queda ninguna candidata, no se programa ningún anuncio.
-5. Programa el primer anuncio tras `initialDelayMs` cuando el estado de la app es `active`. Si la app pasa a segundo plano, oculta el anuncio y pausa los temporizadores; al volver al frente espera de nuevo `initialDelayMs` (y refresca si la caché está vencida).
+5. Programa el primer anuncio tras `initialDelayMs` cuando el estado de la app es `active`. Si la app pasa a segundo plano, oculta el anuncio y pausa los temporizadores; al volver al frente espera de nuevo `initialDelayMs` (y actualiza el catálogo en segundo plano si corresponde).
 6. Cada anuncio consume una impresión de sesión (en memoria) y una del día local (SQLite) **cuando se muestra**, no cuando se descarga el catálogo. `maxPerSession=0` o `maxPerDay=0` desactivan ese límite.
 7. La app mostrada es la siguiente candidata en el orden del catálogo después de la última mostrada, cuyo package se guarda en SQLite. Si la última ya no está en la lista, empieza por la primera. Con una sola candidata se repite.
-8. En `top` y `bottom`, el snackbar se autocierra tras `visibleMs`; entonces el siguiente se programa tras `intervalMs`. Si el usuario lo cierra con la ×, el siguiente espera `max(intervalMs, cooldownMs)`. En `modal` no hay autocierre: se cierra con ×, tocando el fondo, con el botón atrás de Android o al abrir la ficha.
-9. Tocar la tarjeta o **Ver en Apklis** cierra el anuncio y abre la URL de la ficha con `Linking.openURL`. Si Android no puede abrirla se emite el diagnóstico `link`; no se abre ninguna pantalla de compra ni se procesa ningún pago.
-10. El TTL de la caché se comprueba mientras la app está en primer plano. Si una actualización falla y había caché, se reintenta a los 5 minutos como máximo (o antes si el TTL es menor). Al reanudar la app también se comprueba.
+8. El toast se muestra en `top` o `bottom` y se autocierra tras `visibleMs`; entonces el siguiente se programa tras `intervalMs`. Si el usuario lo cierra con la ×, el siguiente espera `max(intervalMs, cooldownMs)`. No hay modal ni cierre manual sin límite de tiempo.
+9. El anuncio solo tiene botón de cerrar (×). Tocar el resto de la tarjeta cierra el anuncio y abre la URL de la ficha con `Linking.openURL`. Si Android no puede abrirla se emite el diagnóstico `link`; no se abre ninguna pantalla de compra ni se procesa ningún pago.
+10. Los colores del toast se configuran desde la app anfitriona con `theme.background`, `theme.title`, `theme.subtitle` y `theme.border` (más `cornerRadius`). No se leen automáticamente del tema de la app anfitriona; si quieres que coincida con tu interfaz, pasa tus tokens de diseño al construir la configuración.
+
+### Frecuencia con la que se muestra una app
+
+Con los valores por defecto de la demo (`initialDelayMs=3000`, `visibleMs=8000`, `intervalMs=45000`, `cooldownMs=60000`, `maxPerSession=3`, `maxPerDay=10`):
+
+- Primer anuncio: 3 s después de abrir o volver al frente.
+- Anuncio automático siguiente: 45 s después del autocierre (ciclo de unos 53 s).
+- Tras cerrar con × o abrir Apklis: 60 s (`max(intervalMs, cooldownMs)`).
+- Límite de 3 impresiones por sesión y 10 por día local; al agotarse no se muestran más hasta la siguiente sesión/día (o hasta `showNow({ ignoreLimits: true })`).
+- La rotación es secuencial: con N apps candidatas, cada app aparece una vez por vuelta (con 5 apps, cada una cada 5 anuncios, sujeto a los límites). Con una sola app candidata se repite en cada turno.
+
+Todos esos tiempos y límites son configurables por `.env`; consulta [CONFIGURACION.md](CONFIGURACION.md).
 
 ## 6. Hook `useApklisAds`
 
@@ -174,9 +182,9 @@ const {
 } = useApklisAds();
 ```
 
-- `showNow()` muestra un anuncio si la app está activa, no hay otro visible, hay caché válida y no se han agotado los límites. No espera al siguiente turno programado. Devuelve `true` si lo mostró.
+- `showNow()` muestra un anuncio si la app está activa, no hay otro visible, hay catálogo en memoria y no se han agotado los límites. No espera al siguiente turno programado. Devuelve `true` si lo mostró.
 - `showNow({ ignoreLimits: true })` ignora `maxPerSession` y `maxPerDay`; está pensado para pruebas o acciones explícitas del usuario. Las impresiones se siguen contando.
-- `refreshCatalog()` fuerza la descarga completa y devuelve `true` si actualizó la caché.
+- `refreshCatalog()` fuerza la descarga completa (aunque no hayan pasado 24 h), la guarda en SQLite si tiene éxito y devuelve `true` si actualizó la caché. Si falla, conserva la caché anterior y devuelve `false`.
 
 ## 7. Diagnósticos
 
@@ -216,14 +224,16 @@ Prueba en un Android real con Expo Go:
 
 1. Abre el enlace del túnel o `npm run demo:tunnel` (usa `exps://` para el túnel HTTPS y un subdominio sin guiones bajos).
 2. Espera a que el estado sea **Listo** y aparezca el anuncio.
-3. Cambia la posición entre arriba, abajo y modal.
-4. Toca **Ver en Apklis** y comprueba que se abre la ficha en el navegador o en la app de Apklis.
-5. Cierra la app y vuelve a abrirla: debe recordar la última app mostrada y el contador diario.
-6. Activa el modo avión y vuelve a abrirla: si existe caché vigente debe seguir mostrando anuncios; sin caché válida no debe mostrar ninguno y debe registrar el diagnóstico.
+3. Cambia la posición entre arriba (`top`) y abajo (`bottom`).
+4. Toca la tarjeta del anuncio fuera de la × y comprueba que se abre la ficha en el navegador o en la app de Apklis; al volver, el anuncio se ha cerrado.
+5. Cierra el anuncio con la × y comprueba que el siguiente no aparece de inmediato.
+6. Cierra la app y vuelve a abrirla: debe recordar la última app mostrada y el contador diario.
+7. Activa el modo avión y vuelve a abrirla: si existe catálogo guardado debe seguir mostrando anuncios con el último catálogo; si no hay caché, no debe mostrar ninguno y debe registrar el diagnóstico. Al recuperar Internet y volver a abrir o pasar al primer plano, se reintenta la actualización.
+8. Para comprobar la regla de 24 h sin esperar un día, baja temporalmente `EXPO_PUBLIC_APKLIS_CATALOG_REFRESH_INTERVAL_MS` en `apps/demo/.env` y reinicia Expo con caché limpia.
 
 ## 10. Limitaciones conocidas
 
-- El catálogo procede de un recurso interno de la web pública de Apklis (`api.apklis.cu/v2/application/`), no de una API oficial documentada. Si cambian su forma o su política de acceso, la librería puede dejar de actualizar (la caché válida seguirá funcionando hasta `cacheMaxStaleMs`). El único punto a adaptar es `src/catalog/fetchDeveloperCatalog.ts`.
+- El catálogo procede de un recurso interno de la web pública de Apklis (`api.apklis.cu/v2/application/`), no de una API oficial documentada. Si cambian su forma o su política de acceso, la librería puede dejar de actualizar; el último catálogo guardado se conserva y se seguirá usando. El único punto a adaptar es `src/catalog/fetchDeveloperCatalog.ts`.
 - Solo se muestran nombre, icono y enlace. No se muestran precios, valoraciones ni descarga; el JSON trae más campos pero no son necesarios para el objetivo.
 - La apertura de la ficha usa la URL web pública `https://www.apklis.cu/application/{package}`. Si la app de Apklis o el navegador deciden abrirla, el comportamiento depende de Android; no se usa un esquema profundo no documentado.
 - No hay compra, licencias ni verificación de propiedad: fuera de alcance.

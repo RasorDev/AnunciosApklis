@@ -1,15 +1,12 @@
 import type { ReactNode } from 'react';
 
-export type ApklisAdsPlacement = 'top' | 'bottom' | 'modal';
+export type ApklisAdsPlacement = 'top' | 'bottom';
 
 export interface ApklisAdsTheme {
   background: string;
   title: string;
   subtitle: string;
-  accent: string;
-  accentText: string;
   border: string;
-  backdrop: string;
 }
 
 export interface ApklisAdsTiming {
@@ -18,15 +15,14 @@ export interface ApklisAdsTiming {
   visibleMs: number;
   cooldownMs: number;
   requestTimeoutMs: number;
-  cacheTtlMs: number;
-  cacheMaxStaleMs: number;
+  /** Cada cuánto, como mínimo, se intenta actualizar el catálogo al abrir/volver a primer plano. */
+  catalogRefreshIntervalMs: number;
   maxPerSession: number;
   maxPerDay: number;
 }
 
 export interface ApklisAdsCopy {
   subtitleTemplate: string;
-  actionLabel: string;
   closeLabel: string;
 }
 
@@ -101,22 +97,17 @@ export interface ApklisAdsEnvSource {
   themeBackground?: string;
   themeTitle?: string;
   themeSubtitle?: string;
-  themeAccent?: string;
-  themeAccentText?: string;
   themeBorder?: string;
-  themeBackdrop?: string;
   cornerRadius?: string;
   initialDelayMs?: string;
   intervalMs?: string;
   visibleMs?: string;
   cooldownMs?: string;
   requestTimeoutMs?: string;
-  cacheTtlMs?: string;
-  cacheMaxStaleMs?: string;
+  catalogRefreshIntervalMs?: string;
   maxPerSession?: string;
   maxPerDay?: string;
   maxPages?: string;
   subtitleTemplate?: string;
-  actionLabel?: string;
   closeLabel?: string;
 }

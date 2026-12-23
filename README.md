@@ -1,9 +1,10 @@
 # Anuncios Apklis
 
-Librería para **React Native (Android)** que muestra anuncios de las aplicaciones publicadas por un desarrollador de Apklis dentro de una app anfitriona. Usa **SQLite** para cachear el catálogo y recordar la rotación y los límites diarios, y ofrece tres posiciones configurables: `top`, `bottom` y `modal`.
+Librería para **React Native (Android)** que muestra anuncios de las aplicaciones publicadas por un desarrollador de Apklis dentro de una app anfitriona. Usa **SQLite** para cachear el catálogo y recordar la rotación y los límites diarios, y ofrece dos posiciones configurables: `top` y `bottom`.
 
 - Sin backend propio: consume el recurso JSON que utiliza la web pública de Apklis (no es una API oficial con contrato de estabilidad).
-- Sin botón de compra: un solo toque en la tarjeta o en **Ver en Apklis** abre la ficha de la app en Apklis.
+- Sin botón de compra ni botón de acción: el anuncio solo tiene botón de cerrar; tocar el anuncio (fuera de la ×) abre la ficha de la app en Apklis.
+- Catálogo actualizado en segundo plano al abrir la app o volver al primer plano: solo se intenta si no hay caché o si pasaron **24 h** desde la última actualización correcta (configurable), y si la descarga falla o no hay Internet se conserva el último catálogo guardado.
 - Sin secretos en el código: las URLs, el desarrollador, los colores y los tiempos salen de la configuración que la app anfitriona construye desde su `.env`.
 
 > Estado: **integrable localmente y lista para probar en Expo Go**. El paquete se entrega como tarball con `npm pack`; todavía no está publicado en npm y el repositorio no tiene remoto.
@@ -31,7 +32,7 @@ npm run demo:tunnel   # túnel para abrir desde el móvil con Expo Go
 npm run demo:start    # misma red local
 ```
 
-Requisitos: Node 24+, npm 11+, Expo Go con SDK 58 en un Android conectado a Internet. La demo pide primero el catálogo público del desarrollador `peterr`, lo guarda en SQLite y muestra un anuncio a los 3 segundos. Desde la pantalla se puede cambiar entre `top`, `bottom` y `modal`, cerrar el anuncio, forzarlo sin límites, refrescar el catálogo y ver los diagnósticos.
+Requisitos: Node 24+, npm 11+, Expo Go con SDK 58 en un Android conectado a Internet. La demo pide primero el catálogo público del desarrollador `peterr`, lo guarda en SQLite y muestra un anuncio a los 3 segundos. Desde la pantalla se puede cambiar entre `top` y `bottom`, cerrar el anuncio, forzarlo sin límites, refrescar el catálogo manualmente y ver los diagnósticos. Tocar el anuncio abre su ficha en Apklis.
 
 La demo incluye `EXPO_PUBLIC_APKLIS_CURRENT_APP_PACKAGE=com.anunciosapklis.demo`; el package de la demo no pertenece al catálogo de `peterr`, así que para ver la exclusión de la app anfitriona en acción cambia `EXPO_PUBLIC_APKLIS_DEVELOPER` y `EXPO_PUBLIC_APKLIS_CURRENT_APP_PACKAGE` por un desarrollador que sí publique la app anfitriona, o añade el package al catálogo de pruebas.
 
@@ -76,7 +77,7 @@ export default function App() {
 }
 ```
 
-El provider carga la caché, actualiza el catálogo, filtra las apps y programa los anuncios. La pantalla anfitriona no necesita hacer nada más. Si `enabled=false` o `config` es `null`, no se muestra ningún anuncio ni se abre la base de datos.
+El provider carga la caché, actualiza el catálogo en segundo plano cuando corresponde, filtra las apps y programa los anuncios. La pantalla anfitriona no necesita hacer nada más. Si `enabled=false` o `config` es `null`, no se muestra ningún anuncio ni se abre la base de datos.
 
 ## API pública
 
@@ -87,12 +88,12 @@ El provider carga la caché, actualiza el catálogo, filtra las apps y programa 
 | `createConfigFromEnv(raw)` | Valida y convierte variables ya leídas por la app anfitriona en `ApklisAdsConfig`. Devuelve `null` si `enabled=false` y lanza `ApklisAdsConfigError` si algo es inválido. |
 | `ApklisAdsConfigError` | Error con la lista de problemas de configuración. |
 | `filterPromotedApps`, `selectNextApp` | Utilidades puras de filtrado y rotación. |
-| `canShowAd`, `computeNextDelayMs`, `getLocalDayKey` | Utilidades puras de límites y tiempos. |
+| `canShowAd`, `computeNextDelayMs`, `getLocalDayKey`, `shouldRefreshCatalog` | Utilidades puras de límites, tiempos y política de actualización. |
 | Tipos | `ApklisAdsConfig`, `ApklisAdsPlacement`, `PromotedApp`, `ApklisAdsEnvSource`, etc. |
 
 ## Documentación
 
-- [docs/CONFIGURACION.md](docs/CONFIGURACION.md): todas las variables `.env` y su equivalente en `ApklisAdsConfig`.
+- [docs/CONFIGURACION.md](docs/CONFIGURACION.md): todas las variables `.env` y su equivalente en `ApklisAdsConfig`, además de la frecuencia de aparición y el tema.
 - [docs/INTEGRACION.md](docs/INTEGRACION.md): instalación en la app anfitriona, empaquetado, comportamiento y diagnóstico.
 - [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md): flujo de datos, SQLite, caché, rotación, pruebas y limitaciones.
 
@@ -100,7 +101,7 @@ El provider carga la caché, actualiza el catálogo, filtra las apps y programa 
 
 ```bash
 npm install               # instala workspaces
-npm test                  # 39 pruebas unitarias de la librería
+npm test                  # 42 pruebas unitarias de la librería
 npm run typecheck         # compila la librería y revisa tipos de librería y demo
 npm run build:lib         # compila la librería a packages/react-native-apklis-ads/dist
 npm run pack:lib          # genera artifacts/react-native-apklis-ads-1.0.0.tgz

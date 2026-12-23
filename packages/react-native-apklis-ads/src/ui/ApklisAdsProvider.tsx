@@ -21,6 +21,7 @@ import {
   canShowAd,
   computeNextDelayMs,
   getLocalDayKey,
+  shouldRefreshCatalog,
 } from '../engine/scheduling';
 import type { AdCloseReason } from '../engine/scheduling';
 import { createSqliteAdStore } from '../storage/SqliteAdStore';
@@ -36,8 +37,6 @@ import { buildAppUrl } from '../utils/template';
 import { AdOverlay } from './AdOverlay';
 
 type AttemptMode = 'auto' | 'manual';
-
-const REFRESH_RETRY_MS = 5 * 60 * 1000;
 
 function currentAppState(): AppStateStatus {
   return (AppState.currentState ?? 'active') as AppStateStatus;
@@ -92,7 +91,6 @@ export function ApklisAdsProvider({
   const nextDueAtRef = useRef<number | null>(null);
   const attemptTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshPromiseRef = useRef<Promise<boolean> | null>(null);
 
   const attemptShowRef = useRef<
@@ -111,13 +109,6 @@ export function ApklisAdsProvider({
     if (hideTimerRef.current !== null) {
       clearTimeout(hideTimerRef.current);
       hideTimerRef.current = null;
-    }
-  }, []);
-
-  const clearRefreshTimer = useCallback(() => {
-    if (refreshTimerRef.current !== null) {
-      clearTimeout(refreshTimerRef.current);
-      refreshTimerRef.current = null;
     }
   }, []);
 
@@ -245,19 +236,6 @@ export function ApklisAdsProvider({
           return false;
         }
 
-        const fetchedAt = cacheFetchedAtRef.current;
-
-        if (
-          fetchedAt === null ||
-          Date.now() - fetchedAt > cfg.timing.cacheMaxStaleMs
-        ) {
-          if (isAuto) {
-            cancelScheduledAttempt();
-          }
-          void refreshRef.current?.();
-          return false;
-        }
-
         const candidates = filterAppsForConfig(appsRef.current, cfg);
 
         if (candidates.length === 0) {
@@ -300,12 +278,10 @@ export function ApklisAdsProvider({
         currentAdRef.current = app;
         setCurrentAd(app);
 
-        if (cfg.placement !== 'modal') {
-          hideTimerRef.current = setTimeout(() => {
-            hideTimerRef.current = null;
-            closeAd('timeout');
-          }, cfg.timing.visibleMs);
-        }
+        hideTimerRef.current = setTimeout(() => {
+          hideTimerRef.current = null;
+          closeAd('timeout');
+        }, cfg.timing.visibleMs);
 
         const store = storeRef.current;
 
@@ -333,24 +309,6 @@ export function ApklisAdsProvider({
       reportDiagnostic,
       scheduleAttempt,
     ],
-  );
-
-  const scheduleRefresh = useCallback(
-    (delayMs: number) => {
-      if (!configRef.current || !mountedRef.current) {
-        return;
-      }
-
-      clearRefreshTimer();
-      refreshTimerRef.current = setTimeout(() => {
-        refreshTimerRef.current = null;
-
-        if (appStateRef.current === 'active') {
-          void refreshRef.current?.();
-        }
-      }, Math.max(0, delayMs));
-    },
-    [clearRefreshTimer],
   );
 
   const refreshCatalog = useCallback((): Promise<boolean> => {
@@ -389,7 +347,6 @@ export function ApklisAdsProvider({
         setAppCount(newApps.length);
         setLastError(null);
         setStatus('ready');
-        scheduleRefresh(cfg.timing.cacheTtlMs);
 
         const candidates = filterAppsForConfig(newApps, cfg);
 
@@ -415,8 +372,6 @@ export function ApklisAdsProvider({
           if (appsRef.current.length === 0) {
             setStatus('error');
           }
-
-          scheduleRefresh(Math.min(cfg.timing.cacheTtlMs, REFRESH_RETRY_MS));
         }
 
         return false;
@@ -436,7 +391,6 @@ export function ApklisAdsProvider({
     closeAd,
     reportDiagnostic,
     scheduleAttempt,
-    scheduleRefresh,
   ]);
 
   const showNow = useCallback(
@@ -479,33 +433,11 @@ export function ApklisAdsProvider({
     refreshRef.current = refreshCatalog;
   }, [attemptShow, refreshCatalog]);
 
-  const placement = config?.placement;
   const configKey = config
     ? [config.developer, config.databaseName, config.catalogUrlTemplate].join(
         '\u0000',
       )
     : 'disabled';
-
-  useEffect(() => {
-    if (!placement || !currentAdRef.current) {
-      return;
-    }
-
-    const cfg = configRef.current;
-
-    if (!cfg) {
-      return;
-    }
-
-    clearHideTimer();
-
-    if (placement !== 'modal') {
-      hideTimerRef.current = setTimeout(() => {
-        hideTimerRef.current = null;
-        closeAd('timeout');
-      }, cfg.timing.visibleMs);
-    }
-  }, [clearHideTimer, closeAd, placement]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -514,7 +446,6 @@ export function ApklisAdsProvider({
 
     clearAttemptTimer();
     clearHideTimer();
-    clearRefreshTimer();
     nextDueAtRef.current = null;
     currentAdRef.current = null;
     setCurrentAd(null);
@@ -538,7 +469,6 @@ export function ApklisAdsProvider({
         mountedRef.current = false;
         clearAttemptTimer();
         clearHideTimer();
-        clearRefreshTimer();
       };
     }
 
@@ -579,11 +509,13 @@ export function ApklisAdsProvider({
         }
 
         const now = Date.now();
-        const fetchedAt = cacheFetchedAtRef.current;
 
         if (
-          fetchedAt === null ||
-          now - fetchedAt >= activeCfg.timing.cacheTtlMs
+          shouldRefreshCatalog(
+            cacheFetchedAtRef.current,
+            now,
+            activeCfg.timing.catalogRefreshIntervalMs,
+          )
         ) {
           void refreshRef.current?.();
         }
@@ -653,28 +585,25 @@ export function ApklisAdsProvider({
         const now = Date.now();
         const matchingCache =
           cache && cache.developer === cfg.developer ? cache : null;
-        const usableCache =
-          matchingCache &&
-          now - matchingCache.fetchedAt <= cfg.timing.cacheMaxStaleMs
-            ? matchingCache
-            : null;
 
-        if (usableCache) {
-          appsRef.current = usableCache.apps;
-          cacheFetchedAtRef.current = usableCache.fetchedAt;
-          setAppCount(usableCache.apps.length);
+        if (matchingCache) {
+          appsRef.current = matchingCache.apps;
+          cacheFetchedAtRef.current = matchingCache.fetchedAt;
+          setAppCount(matchingCache.apps.length);
           setStatus('ready');
 
-          if (filterAppsForConfig(usableCache.apps, cfg).length > 0) {
+          if (filterAppsForConfig(matchingCache.apps, cfg).length > 0) {
             scheduleAttempt(cfg.timing.initialDelayMs);
           }
         }
 
-        const needsRefresh =
-          !matchingCache ||
-          now - matchingCache.fetchedAt >= cfg.timing.cacheTtlMs;
-
-        if (needsRefresh) {
+        if (
+          shouldRefreshCatalog(
+            matchingCache?.fetchedAt ?? null,
+            now,
+            cfg.timing.catalogRefreshIntervalMs,
+          )
+        ) {
           void refreshCatalog();
         }
       } catch {
@@ -697,7 +626,6 @@ export function ApklisAdsProvider({
       subscription?.remove();
       clearAttemptTimer();
       clearHideTimer();
-      clearRefreshTimer();
       nextDueAtRef.current = null;
       showLockRef.current = false;
       refreshPromiseRef.current = null;
@@ -706,7 +634,6 @@ export function ApklisAdsProvider({
   }, [
     clearAttemptTimer,
     clearHideTimer,
-    clearRefreshTimer,
     closeAd,
     configKey,
     refreshCatalog,

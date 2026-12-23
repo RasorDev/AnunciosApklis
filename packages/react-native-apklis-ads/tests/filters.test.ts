@@ -6,6 +6,7 @@ import {
   canShowAd,
   computeNextDelayMs,
   getLocalDayKey,
+  shouldRefreshCatalog,
 } from '../src/engine/scheduling';
 import type { PromotedApp } from '../src/types';
 
@@ -132,5 +133,22 @@ describe('límites y tiempos', () => {
 
   it('genera la clave de día local con ceros a la izquierda', () => {
     assert.equal(getLocalDayKey(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
+  });
+});
+
+describe('actualización del catálogo', () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const NOW = 1_800_000_000_000;
+
+  it('actualiza si no hay caché o si ya pasaron 24 horas', () => {
+    assert.equal(shouldRefreshCatalog(null, NOW, DAY_MS), true);
+    assert.equal(shouldRefreshCatalog(NOW - DAY_MS, NOW, DAY_MS), true);
+    assert.equal(shouldRefreshCatalog(NOW - 2 * DAY_MS, NOW, DAY_MS), true);
+  });
+
+  it('no actualiza antes de cumplir el intervalo', () => {
+    assert.equal(shouldRefreshCatalog(NOW - DAY_MS + 1, NOW, DAY_MS), false);
+    assert.equal(shouldRefreshCatalog(NOW - 1000, NOW, DAY_MS), false);
+    assert.equal(shouldRefreshCatalog(NOW, NOW, DAY_MS), false);
   });
 });

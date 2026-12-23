@@ -20,18 +20,13 @@ function validEnv(overrides: Partial<ApklisAdsEnvSource> = {}): ApklisAdsEnvSour
     themeBackground: '#FFFFFF',
     themeTitle: '#111827',
     themeSubtitle: '#4B5563',
-    themeAccent: '#2563EB',
-    themeAccentText: '#FFFFFF',
     themeBorder: '#E5E7EB',
-    themeBackdrop: '#11182788',
     cornerRadius: '16',
     initialDelayMs: '4000',
     intervalMs: '45000',
     visibleMs: '8000',
     cooldownMs: '60000',
     requestTimeoutMs: '10000',
-    cacheTtlMs: '21600000',
-    cacheMaxStaleMs: '604800000',
     maxPerSession: '3',
     maxPerDay: '10',
     maxPages: '10',
@@ -71,20 +66,33 @@ describe('createConfigFromEnv', () => {
     assert.deepEqual(config.allowedIconHosts, ['apklis.cu', 'media.apklis.cu']);
     assert.equal(config.cornerRadius, 16);
     assert.equal(config.timing.intervalMs, 45000);
+    assert.equal(config.timing.catalogRefreshIntervalMs, 86_400_000);
     assert.equal(config.timing.maxPerSession, 3);
-    assert.equal(config.copy.actionLabel, 'Ver en Apklis');
     assert.equal(config.copy.subtitleTemplate, 'Más apps de {developer}');
     assert.equal(config.copy.closeLabel, 'Cerrar anuncio');
+    assert.equal('actionLabel' in config.copy, false);
+    assert.equal('cacheTtlMs' in config.timing, false);
+    assert.equal('cacheMaxStaleMs' in config.timing, false);
   });
 
-  it('aplica valores por defecto a los textos opcionales', () => {
+  it('aplica valores por defecto al refresco y a los textos opcionales', () => {
     const config = createConfigFromEnv(
-      validEnv({ actionLabel: '  Abrir ficha  ', subtitleTemplate: 'De {developer}' }),
+      validEnv({ subtitleTemplate: 'De {developer}', closeLabel: '  Cerrar  ' }),
     );
 
     assert.ok(config);
-    assert.equal(config.copy.actionLabel, 'Abrir ficha');
+    assert.equal(config.copy.closeLabel, 'Cerrar');
     assert.equal(config.copy.subtitleTemplate, 'De {developer}');
+    assert.equal(config.timing.catalogRefreshIntervalMs, 86_400_000);
+  });
+
+  it('permite ajustar el intervalo de actualización del catálogo', () => {
+    const config = createConfigFromEnv(
+      validEnv({ catalogRefreshIntervalMs: '43200000' }),
+    );
+
+    assert.ok(config);
+    assert.equal(config.timing.catalogRefreshIntervalMs, 43_200_000);
   });
 
   it('exige enabled explícito', () => {
@@ -105,6 +113,7 @@ describe('createConfigFromEnv', () => {
 
   it('valida placement, URL, base de datos y color', () => {
     expectConfigError(validEnv({ placement: 'center' }), /placement/);
+    expectConfigError(validEnv({ placement: 'modal' }), /placement/);
     expectConfigError(
       validEnv({ catalogUrlTemplate: 'http://api.apklis.cu/{username}/{limit}/{offset}' }),
       /catalogUrlTemplate/,
@@ -118,7 +127,7 @@ describe('createConfigFromEnv', () => {
       /appUrlTemplate/,
     );
     expectConfigError(validEnv({ databaseName: '../fuera.db' }), /databaseName/);
-    expectConfigError(validEnv({ themeAccent: 'azul' }), /themeAccent/);
+    expectConfigError(validEnv({ themeTitle: 'azul' }), /themeTitle/);
   });
 
   it('valida listas de package names y hosts', () => {
@@ -127,16 +136,23 @@ describe('createConfigFromEnv', () => {
     expectConfigError(validEnv({ allowedIconHosts: 'https://apklis.cu' }), /allowedIconHosts/);
   });
 
-  it('valida números, rangos y coherencia de caché', () => {
+  it('valida números, rangos e intervalo de actualización', () => {
     expectConfigError(validEnv({ intervalMs: 'abc' }), /intervalMs/);
     expectConfigError(validEnv({ intervalMs: '10' }), /intervalMs/);
-    expectConfigError(validEnv({ cacheTtlMs: '8000', cacheMaxStaleMs: '4000' }), /cacheMaxStaleMs/);
+    expectConfigError(
+      validEnv({ catalogRefreshIntervalMs: 'abc' }),
+      /catalogRefreshIntervalMs/,
+    );
+    expectConfigError(
+      validEnv({ catalogRefreshIntervalMs: '10' }),
+      /catalogRefreshIntervalMs/,
+    );
     expectConfigError(validEnv({ maxPerSession: '-1' }), /maxPerSession/);
   });
 
   it('valida textos opcionales', () => {
-    expectConfigError(validEnv({ actionLabel: '' }), /actionLabel/);
-    expectConfigError(validEnv({ actionLabel: 'x'.repeat(31) }), /actionLabel/);
+    expectConfigError(validEnv({ closeLabel: '' }), /closeLabel/);
+    expectConfigError(validEnv({ closeLabel: 'x'.repeat(41) }), /closeLabel/);
     expectConfigError(validEnv({ subtitleTemplate: 'x'.repeat(121) }), /subtitleTemplate/);
   });
 });

@@ -50,7 +50,6 @@ const PARSED_CONFIG = parseDemoConfig();
 const PLACEMENTS: ReadonlyArray<{ value: ApklisAdsPlacement; label: string }> = [
   { value: 'top', label: 'Arriba (top)' },
   { value: 'bottom', label: 'Abajo (bottom)' },
-  { value: 'modal', label: 'Modal' },
 ];
 
 const STATUS_LABELS: Record<string, string> = {
@@ -125,8 +124,9 @@ function DemoHome({
           <Text style={styles.heading}>Anuncios Apklis</Text>
           <Text style={styles.lead}>
             Demo de la librería que promociona las apps de un desarrollador de
-            Apklis sin salir de la app anfitriona. Un toque abre la ficha en
-            Apklis; no hay botón de compra.
+            Apklis sin salir de la app anfitriona. Toca el anuncio para abrir
+            su ficha en Apklis; solo tiene botón de cerrar y no hay flujo de
+            compra.
           </Text>
           <Text style={styles.sdk}>
             Expo SDK {Constants.expoConfig?.sdkVersion ?? 'desconocido'}
@@ -290,7 +290,9 @@ function DemoHome({
               <Text style={styles.helpText}>
                 La demo permite cerrar el anuncio y forzarlo para probar la UI;
                 en una app real basta con el provider. «Forzar sin límites»
-                ignora maxPerSession y maxPerDay y no se recomienda en producción.
+                ignora maxPerSession y maxPerDay y no se recomienda en
+                producción. Tocar la tarjeta (fuera de la ×) abre la ficha en
+                Apklis.
               </Text>
             </View>
 
@@ -300,6 +302,10 @@ function DemoHome({
               <Text style={styles.monoText}>
                 initialDelayMs: {base.timing.initialDelayMs} · intervalMs:{' '}
                 {base.timing.intervalMs} · visibleMs: {base.timing.visibleMs}
+              </Text>
+              <Text style={styles.monoText}>
+                cooldownMs: {base.timing.cooldownMs} · catálogo cada{' '}
+                {base.timing.catalogRefreshIntervalMs} ms al abrir la app
               </Text>
               <Text style={styles.monoText}>
                 maxPerSession: {base.timing.maxPerSession} · maxPerDay:{' '}

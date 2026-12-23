@@ -2,7 +2,6 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Image,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -90,7 +89,6 @@ export function AdOverlay({ app, config, onOpenApp, onDismiss }: AdOverlayProps)
     developer: config.developer,
     name: app.name,
   });
-  const isModal = config.placement === 'modal';
   const isTop = config.placement === 'top';
 
   useEffect(() => {
@@ -108,141 +106,23 @@ export function AdOverlay({ app, config, onOpenApp, onDismiss }: AdOverlayProps)
     };
   }, [app.packageName, appearance]);
 
-  const animatedStyle = isModal
-    ? {
-        opacity: appearance,
-        transform: [
-          {
-            scale: appearance.interpolate({
-              inputRange: [0, 1],
-              outputRange: [0.96, 1],
-            }),
-          },
-        ],
-      }
-    : {
-        opacity: appearance,
-        transform: [
-          {
-            translateY: appearance.interpolate({
-              inputRange: [0, 1],
-              outputRange: [isTop ? -12 : 12, 0],
-            }),
-          },
-        ],
-      };
+  const animatedStyle = {
+    opacity: appearance,
+    transform: [
+      {
+        translateY: appearance.interpolate({
+          inputRange: [0, 1],
+          outputRange: [isTop ? -12 : 12, 0],
+        }),
+      },
+    ],
+  };
 
   const cardBorder = {
     backgroundColor: config.theme.background,
     borderColor: config.theme.border,
     borderRadius: config.cornerRadius,
   };
-
-  const actionButton = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${config.copy.actionLabel}: ${app.name}`}
-      onPress={onOpenApp}
-      style={({ pressed }) => [
-        styles.actionButton,
-        isModal ? styles.actionButtonModal : styles.actionButtonSnackbar,
-        {
-          backgroundColor: config.theme.accent,
-          borderRadius: Math.min(config.cornerRadius, 24),
-          opacity: pressed ? 0.82 : 1,
-        },
-      ]}
-    >
-      <Text
-        numberOfLines={1}
-        style={[styles.actionText, { color: config.theme.accentText }]}
-      >
-        {config.copy.actionLabel}
-      </Text>
-    </Pressable>
-  );
-
-  const closeButton = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={config.copy.closeLabel}
-      onPress={onDismiss}
-      hitSlop={4}
-      style={({ pressed }) => [
-        styles.closeButton,
-        {
-          borderColor: config.theme.border,
-          backgroundColor: config.theme.background,
-          opacity: pressed ? 0.65 : 1,
-        },
-      ]}
-    >
-      <Text style={[styles.closeIcon, { color: config.theme.title }]}>×</Text>
-    </Pressable>
-  );
-
-  if (isModal) {
-    return (
-      <Modal
-        visible
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={onDismiss}
-      >
-        <View
-          style={[
-            styles.modalRoot,
-            {
-              paddingTop: insets.top + 20,
-              paddingBottom: insets.bottom + 20,
-            },
-          ]}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={config.copy.closeLabel}
-            onPress={onDismiss}
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: config.theme.backdrop },
-            ]}
-          />
-          <Animated.View
-            accessibilityLiveRegion="polite"
-            style={[
-              styles.modalCard,
-              cardBorder,
-              animatedStyle,
-              {
-                shadowColor: config.theme.title,
-              },
-            ]}
-          >
-            <View style={styles.modalHeader}>
-              <AdIcon app={app} size={64} config={config} />
-              <View style={styles.modalText}>
-                <Text
-                  numberOfLines={3}
-                  style={[styles.title, { color: config.theme.title }]}
-                >
-                  {app.name}
-                </Text>
-                <Text
-                  numberOfLines={3}
-                  style={[styles.subtitle, { color: config.theme.subtitle }]}
-                >
-                  {subtitle}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.modalActions}>{actionButton}</View>
-            <View style={styles.modalClose}>{closeButton}</View>
-          </Animated.View>
-        </View>
-      </Modal>
-    );
-  }
 
   return (
     <View
@@ -261,32 +141,49 @@ export function AdOverlay({ app, config, onOpenApp, onDismiss }: AdOverlayProps)
           { shadowColor: config.theme.title },
         ]}
       >
-        <View style={styles.snackbarRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${config.copy.actionLabel}: ${app.name}`}
-            onPress={onOpenApp}
-            style={({ pressed }) => [styles.appInfo, { opacity: pressed ? 0.75 : 1 }]}
-          >
-            <AdIcon app={app} size={44} config={config} />
-            <View style={styles.appText}>
-              <Text
-                numberOfLines={1}
-                style={[styles.title, { color: config.theme.title }]}
-              >
-                {app.name}
-              </Text>
-              <Text
-                numberOfLines={2}
-                style={[styles.subtitle, { color: config.theme.subtitle }]}
-              >
-                {subtitle}
-              </Text>
-            </View>
-          </Pressable>
-          {closeButton}
-        </View>
-        <View style={styles.snackbarActions}>{actionButton}</View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Abrir ${app.name} en Apklis`}
+          accessibilityHint={subtitle}
+          onPress={onOpenApp}
+          style={({ pressed }) => [
+            styles.cardPress,
+            { borderRadius: config.cornerRadius },
+            pressed && styles.pressed,
+          ]}
+        >
+          <AdIcon app={app} size={44} config={config} />
+          <View style={styles.appText}>
+            <Text
+              numberOfLines={1}
+              style={[styles.title, { color: config.theme.title }]}
+            >
+              {app.name}
+            </Text>
+            <Text
+              numberOfLines={2}
+              style={[styles.subtitle, { color: config.theme.subtitle }]}
+            >
+              {subtitle}
+            </Text>
+          </View>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={config.copy.closeLabel}
+          onPress={onDismiss}
+          hitSlop={4}
+          style={({ pressed }) => [
+            styles.closeButton,
+            {
+              borderColor: config.theme.border,
+              backgroundColor: config.theme.background,
+              opacity: pressed ? 0.65 : 1,
+            },
+          ]}
+        >
+          <Text style={[styles.closeIcon, { color: config.theme.title }]}>×</Text>
+        </Pressable>
       </Animated.View>
     </View>
   );
@@ -301,66 +198,25 @@ const styles = StyleSheet.create({
   },
   snackbarCard: {
     borderWidth: 1,
-    padding: 12,
     shadowOpacity: 0.18,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 10,
   },
-  snackbarRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-  },
-  snackbarActions: {
-    marginTop: 10,
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-  },
-  appInfo: {
-    flex: 1,
+  cardPress: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    minHeight: 44,
+    minHeight: 68,
+    padding: 12,
+    paddingRight: 60,
+  },
+  pressed: {
+    opacity: 0.72,
   },
   appText: {
     flex: 1,
     gap: 2,
-  },
-  modalRoot: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  modalCard: {
-    width: '100%',
-    maxWidth: 420,
-    borderWidth: 1,
-    padding: 20,
-    shadowOpacity: 0.22,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 14,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingRight: 34,
-  },
-  modalText: {
-    flex: 1,
-    gap: 4,
-  },
-  modalActions: {
-    marginTop: 20,
-  },
-  modalClose: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
   },
   title: {
     fontSize: 16,
@@ -370,23 +226,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  actionButton: {
-    minHeight: 44,
-    paddingHorizontal: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionButtonSnackbar: {
-    alignSelf: 'flex-start',
-  },
-  actionButtonModal: {
-    alignSelf: 'stretch',
-  },
-  actionText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
   closeButton: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
     width: 44,
     height: 44,
     borderRadius: 999,

@@ -4,6 +4,7 @@ export {
   canShowAd,
   computeNextDelayMs,
   getLocalDayKey,
+  shouldRefreshCatalog,
 } from './engine/scheduling';
 export { ApklisAdsProvider, useApklisAds } from './ui/ApklisAdsProvider';
 export type {

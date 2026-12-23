@@ -1,17 +1,20 @@
-import type { ApklisAdsEnvSource, ApklisAdsPlacement } from './types';
+import type { ApklisAdsConfig, ApklisAdsEnvSource, ApklisAdsPlacement } from './types';
 
 export const PACKAGE_NAME_PATTERN =
   /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/;
+
+/** Frecuencia por defecto de comprobación del catálogo: 24 horas. */
+export const DEFAULT_CATALOG_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 const DEVELOPER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const DATABASE_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const HOSTNAME_PATTERN =
   /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/;
 const COLOR_PATTERN = /^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/;
+const HTTPS_TEMPLATE_PATTERN = /^https:\/\/(?:[A-Za-z0-9.-]+|localhost)(?::\d{1,5})?(?:[/?#][^\\\s]*)?$/;
 
 const DEFAULT_COPY = {
   subtitleTemplate: 'Más apps de {developer}',
-  actionLabel: 'Ver en Apklis',
   closeLabel: 'Cerrar anuncio',
 } as const;
 
@@ -63,6 +66,35 @@ function readInteger(
   if (!Number.isSafeInteger(value) || value < min || value > max) {
     issues.push(`${field}: debe estar entre ${min} y ${max}.`);
     return min;
+  }
+
+  return value;
+}
+
+function readOptionalInteger(
+  raw: string | undefined,
+  field: string,
+  min: number,
+  max: number,
+  fallback: number,
+  issues: string[],
+): number {
+  const text = raw?.trim();
+
+  if (!text) {
+    return fallback;
+  }
+
+  if (!/^-?\d+$/.test(text)) {
+    issues.push(`${field}: debe ser un número entero.`);
+    return fallback;
+  }
+
+  const value = Number(text);
+
+  if (!Number.isSafeInteger(value) || value < min || value > max) {
+    issues.push(`${field}: debe estar entre ${min} y ${max}.`);
+    return fallback;
   }
 
   return value;
@@ -196,17 +228,32 @@ function validateTemplatePlaceholders(
   }
 }
 
+function validateHttpsTemplate(
+  template: string,
+  placeholders: readonly string[],
+  field: string,
+  issues: string[],
+): void {
+  if (!template) {
+    return;
+  }
+
+  validateTemplatePlaceholders(template, placeholders, field, issues);
+
+  if (!HTTPS_TEMPLATE_PATTERN.test(template)) {
+    issues.push(`${field}: debe ser una URL HTTPS válida.`);
+  }
+}
+
 /**
  * Convierte variables de entorno ya leídas por la app anfitriona en una
  * configuración validada. Esta función no lee archivos .env ni process.env.
  */
-export function createConfigFromEnv(raw: ApklisAdsEnvSource): import('./types').ApklisAdsConfig | null {
+export function createConfigFromEnv(raw: ApklisAdsEnvSource): ApklisAdsConfig | null {
   const enabled = raw.enabled?.trim().toLowerCase();
 
   if (enabled !== 'true' && enabled !== 'false') {
-    throw new ApklisAdsConfigError([
-      "enabled: debe ser 'true' o 'false'.",
-    ]);
+    throw new ApklisAdsConfigError(["enabled: debe ser 'true' o 'false'."]);
   }
 
   if (enabled === 'false') {
@@ -225,42 +272,24 @@ export function createConfigFromEnv(raw: ApklisAdsEnvSource): import('./types').
     'catalogUrlTemplate',
     issues,
   );
-  validateTemplatePlaceholders(
+  validateHttpsTemplate(
     catalogUrlTemplate,
     ['{username}', '{limit}', '{offset}'],
     'catalogUrlTemplate',
     issues,
   );
-  if (
-    catalogUrlTemplate &&
-    !/^https:\/\/(?:[A-Za-z0-9.-]+|localhost)(?::\d{1,5})?(?:[/?#][^\\\s]*)?$/.test(
-      catalogUrlTemplate,
-    )
-  ) {
-    issues.push('catalogUrlTemplate: debe ser una URL HTTPS válida.');
-  }
 
   const appUrlTemplate = readRequired(raw.appUrlTemplate, 'appUrlTemplate', issues);
-  validateTemplatePlaceholders(appUrlTemplate, ['{package}'], 'appUrlTemplate', issues);
-  if (
-    appUrlTemplate &&
-    !/^https:\/\/(?:[A-Za-z0-9.-]+|localhost)(?::\d{1,5})?(?:[/?#][^\\\s]*)?$/.test(
-      appUrlTemplate,
-    )
-  ) {
-    issues.push('appUrlTemplate: debe ser una URL HTTPS válida.');
-  }
+  validateHttpsTemplate(appUrlTemplate, ['{package}'], 'appUrlTemplate', issues);
 
   const databaseName = readRequired(raw.databaseName, 'databaseName', issues);
-  if (databaseName) {
-    if (
-      !DATABASE_NAME_PATTERN.test(databaseName) ||
-      databaseName.includes('..')
-    ) {
-      issues.push(
-        'databaseName: usa solo letras, números, punto, guion o guion bajo, sin rutas.',
-      );
-    }
+  if (
+    databaseName &&
+    (!DATABASE_NAME_PATTERN.test(databaseName) || databaseName.includes('..'))
+  ) {
+    issues.push(
+      'databaseName: usa solo letras, números, punto, guion o guion bajo, sin rutas.',
+    );
   }
 
   const currentAppPackage = readOptionalPackage(
@@ -274,8 +303,8 @@ export function createConfigFromEnv(raw: ApklisAdsEnvSource): import('./types').
   const allowedIconHosts = readIconHosts(raw.allowedIconHosts, 'allowedIconHosts', issues);
 
   const placement = readRequired(raw.placement, 'placement', issues);
-  if (placement && !['top', 'bottom', 'modal'].includes(placement)) {
-    issues.push("placement: debe ser 'top', 'bottom' o 'modal'.");
+  if (placement && placement !== 'top' && placement !== 'bottom') {
+    issues.push("placement: debe ser 'top' o 'bottom'.");
   }
 
   const cornerRadius = readInteger(raw.cornerRadius, 'cornerRadius', 0, 64, issues);
@@ -284,10 +313,7 @@ export function createConfigFromEnv(raw: ApklisAdsEnvSource): import('./types').
     background: readColor(raw.themeBackground, 'themeBackground', issues),
     title: readColor(raw.themeTitle, 'themeTitle', issues),
     subtitle: readColor(raw.themeSubtitle, 'themeSubtitle', issues),
-    accent: readColor(raw.themeAccent, 'themeAccent', issues),
-    accentText: readColor(raw.themeAccentText, 'themeAccentText', issues),
     border: readColor(raw.themeBorder, 'themeBorder', issues),
-    backdrop: readColor(raw.themeBackdrop, 'themeBackdrop', issues),
   };
 
   const initialDelayMs = readInteger(
@@ -325,23 +351,14 @@ export function createConfigFromEnv(raw: ApklisAdsEnvSource): import('./types').
     60_000,
     issues,
   );
-  const cacheTtlMs = readInteger(
-    raw.cacheTtlMs,
-    'cacheTtlMs',
+  const catalogRefreshIntervalMs = readOptionalInteger(
+    raw.catalogRefreshIntervalMs,
+    'catalogRefreshIntervalMs',
     60_000,
     2_592_000_000,
+    DEFAULT_CATALOG_REFRESH_INTERVAL_MS,
     issues,
   );
-  const cacheMaxStaleMs = readInteger(
-    raw.cacheMaxStaleMs,
-    'cacheMaxStaleMs',
-    60_000,
-    31_536_000_000,
-    issues,
-  );
-  if (cacheMaxStaleMs < cacheTtlMs) {
-    issues.push('cacheMaxStaleMs: debe ser mayor o igual que cacheTtlMs.');
-  }
   const maxPerSession = readInteger(
     raw.maxPerSession,
     'maxPerSession',
@@ -358,13 +375,6 @@ export function createConfigFromEnv(raw: ApklisAdsEnvSource): import('./types').
       'subtitleTemplate',
       120,
       DEFAULT_COPY.subtitleTemplate,
-      issues,
-    ),
-    actionLabel: readOptionalCopy(
-      raw.actionLabel,
-      'actionLabel',
-      30,
-      DEFAULT_COPY.actionLabel,
       issues,
     ),
     closeLabel: readOptionalCopy(
@@ -398,8 +408,7 @@ export function createConfigFromEnv(raw: ApklisAdsEnvSource): import('./types').
       visibleMs,
       cooldownMs,
       requestTimeoutMs,
-      cacheTtlMs,
-      cacheMaxStaleMs,
+      catalogRefreshIntervalMs,
       maxPerSession,
       maxPerDay,
     },

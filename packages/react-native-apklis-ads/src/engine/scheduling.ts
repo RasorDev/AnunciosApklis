@@ -46,3 +46,19 @@ export function getLocalDayKey(date: Date): string {
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
+
+/**
+ * Indica si toca intentar actualizar el catálogo: no hay caché o ya pasó
+ * el intervalo configurado (24 h por defecto) desde la última descarga correcta.
+ */
+export function shouldRefreshCatalog(
+  fetchedAt: number | null,
+  now: number,
+  refreshIntervalMs: number,
+): boolean {
+  if (fetchedAt === null) {
+    return true;
+  }
+
+  return now - fetchedAt >= refreshIntervalMs;
+}
