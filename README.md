@@ -11,55 +11,30 @@ Librería para **React Native (Android)** que muestra anuncios de las aplicacion
 - Sin backend propio, sin código nativo propio y sin botón ni flujo de compra: funciona en Expo Go.
 - La app anfitriona mapea sus variables `.env` a `createConfigFromEnv`; la librería no lee `.env`.
 
-> Estado: **disponible en GitHub e integrable desde el tarball generado con `npm pack`**. Todavía no está publicada en el registro de npm. El enlace de Expo Go es una demo temporal, no un instalador de producción.
+> Estado: **disponible en GitHub e integrable desde el tarball generado con `npm pack`**. Todavía no está publicada en el registro de npm.
 
-## Demo en Expo Go (Android)
+## Demo local en Expo Go (Android)
 
-Abre este enlace desde **Expo Go** en tu Android (funciona con datos móviles o desde otra red, no requiere estar en la misma Wi-Fi):
+La demo no depende de un enlace público permanente. Para ejecutarla en tu Android:
 
-**`exps://anuncios-apklis-demo-7c4b.ngrok.io`**
+```bash
+npm install
+cp apps/demo/.env.example apps/demo/.env
+npm run demo:tunnel   # o npm run demo:start en la misma red Wi-Fi
+```
 
-- Usa `exps://` (con `s`), porque el túnel es HTTPS.
-- El subdominio `anuncios-apklis-demo-7c4b` evita guiones bajos en el hostname: Android no resuelve nombres como `..._...exp.direct` (el nombre de usuario de Expo era `tecno_cuban`).
-- El túnel está activo mientras siga en ejecución el proceso iniciado en este entorno (se puede comprobar con `curl -I http://127.0.0.1:8081`). Si deja de responder, ejecuta `npm run demo:tunnel` y abre el enlace `exps://...` que imprima Expo. El enlace es temporal y no sustituye a una publicación.
+- `npm run demo:start` levanta Metro en local; abre en Expo Go la URL `exp://...` que imprima Expo.
+- `npm run demo:tunnel` crea un túnel temporal con ngrok y muestra una URL `exps://...` que cambia o deja de funcionar cuando se cierra el proceso.
+- El subdominio del túnel no lleva guiones bajos porque Android no resuelve nombres como `..._...exp.direct`.
 
 La demo usa el desarrollador `peterr` (catálogo de ejemplo con Mis360, MoviCash, CardManager Pro, CuantoTengo2 y ¿Cuanto tengo?), muestra un anuncio a los 3 segundos y permite cambiar entre `top` y `bottom`, cerrar, forzar sin límites, refrescar el catálogo manualmente y ver diagnósticos.
 
-## Cómo se ve la notificación (toast)
+## Comportamiento del anuncio (toast)
 
-No es una notificación push del sistema: es un **toast dentro de la app anfitriona**, dibujado por encima del contenido sin desmontar tu pantalla. Ejemplos de las dos posiciones:
+No es una notificación push del sistema: es un **toast dentro de la app anfitriona**, dibujado por encima del contenido sin desmontar tu pantalla, en la posición `top` o `bottom` respetando el área segura.
 
-**Posición `top` (arriba, respetando el área segura):**
-
-```text
-┌──────────────────────────────────────────────────┐
-│  Pantalla de tu app                              │
-│  ┌────────────────────────────────────────────┐  │
-│  │ [icono]  Mis360                     ( × )  │  │
-│  │           Más apps de peterr               │  │
-│  └────────────────────────────────────────────┘  │
-│                                                  │
-│  Resto del contenido de tu app                   │
-└──────────────────────────────────────────────────┘
-```
-
-**Posición `bottom` (abajo, respetando el área segura):**
-
-```text
-┌──────────────────────────────────────────────────┐
-│  Pantalla de tu app                              │
-│                                                  │
-│  Resto del contenido de tu app                   │
-│  ┌────────────────────────────────────────────┐  │
-│  │ [icono]  MoviCash                   ( × )  │  │
-│  │           Más apps de peterr               │  │
-│  └────────────────────────────────────────────┘  │
-└──────────────────────────────────────────────────┘
-```
-
-- El **icono** es el de la app anunciada; si falta, falla o su host no está permitido, se muestra la inicial del nombre sobre `themeBorder`.
-- El **nombre** usa `themeTitle`; el subtítulo usa `themeSubtitle` y la plantilla configurable (por defecto `Más apps de {developer}`).
-- **Tocar la tarjeta** (icono, nombre o subtítulo) cierra el toast y abre `appUrlTemplate` con el package de la app, por ejemplo `https://www.apklis.cu/application/cu.mis360.app`.
+- Muestra el **icono** de la app anunciada (o su inicial si falta, falla o su host no está permitido), el **nombre** con `themeTitle` y el **subtítulo** con `themeSubtitle` y la plantilla configurable (por defecto `Más apps de {developer}`).
+- **Tocar la tarjeta** (fuera de la ×) cierra el toast y abre `appUrlTemplate` con el package de la app, por ejemplo `https://www.apklis.cu/application/cu.mis360.app`.
 - **Tocar la ×** solo cierra el toast; no abre Apklis. No hay ningún otro botón.
 - Se autocierra a los `visibleMs` (8 s por defecto). Después se programa el siguiente según `intervalMs`/`cooldownMs` y los límites configurados.
 
@@ -336,8 +311,56 @@ npm run typecheck         # compila la librería y revisa tipos de librería y d
 npm run build:lib         # compila la librería a packages/react-native-apklis-ads/dist
 npm run pack:lib          # genera artifacts/react-native-apklis-ads-1.0.0.tgz
 npm run demo:start        # Metro local para Android
-npm run demo:tunnel       # Metro con túnel para Expo Go
+npm run demo:tunnel       # Metro con túnel temporal para Expo Go
 ```
+
+## Construcción
+
+Requisitos: Node.js 20+ y npm. La demo se prueba en Expo Go; para un build nativo de Android hace falta Android Studio/SDK y JDK (o una cuenta de Expo para EAS Build).
+
+### Librería
+
+```bash
+npm run build:lib    # TypeScript -> packages/react-native-apklis-ads/dist (JS + .d.ts)
+npm run pack:lib     # genera artifacts/react-native-apklis-ads-1.0.0.tgz
+npm test
+npm run typecheck
+```
+
+### Demo y verificación de Android
+
+```bash
+# Comprobar proyecto Expo (dentro de apps/demo)
+cd apps/demo
+npx expo-doctor
+
+# Exportar el bundle Android sin compilar APK
+npx expo export --platform android
+
+# Build nativo local (requiere Android SDK/JDK)
+npx expo prebuild --platform android
+npx expo run:android
+```
+
+No hay APK ni AAB publicado en el repositorio. Para distribuir la demo con EAS Build hay que configurar `eas.json` y una cuenta de Expo.
+
+## Licencias
+
+- **Código del proyecto:** el paquete `react-native-apklis-ads` está declarado como `UNLICENSED` en `packages/react-native-apklis-ads/package.json`; no se ha definido una licencia de código abierto para la librería.
+- **Demo:** conserva el archivo `apps/demo/LICENSE` de la plantilla de Expo (MIT, Copyright 2015-present 650 Industries, Inc.).
+- **Dependencias principales utilizadas:**
+
+| Dependencia | Uso | Licencia |
+| --- | --- | --- |
+| `expo`, `expo-constants`, `expo-sqlite`, `expo-status-bar` | App demo / SQLite | MIT |
+| `react`, `react-native` | Base de la app y de la librería (peer) | MIT |
+| `react-native-safe-area-context` | Áreas seguras (peer) | MIT |
+| `@expo/ngrok` | Túnel de desarrollo de la demo | BSD-2-Clause |
+| `typescript` | Compilación y tipos | Apache-2.0 |
+| `tsx` | Pruebas de la librería | MIT |
+| `@types/node`, `@types/react` | Tipos de desarrollo | MIT |
+
+Las dependencias transitivas mantienen sus propias licencias; se pueden consultar en sus paquetes dentro de `node_modules`.
 
 ## Documentación
 
