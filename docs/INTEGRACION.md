@@ -11,15 +11,17 @@ npm install react-native-apklis-ads
 npx expo install expo-sqlite react-native-safe-area-context
 ```
 
-Mientras tanto se puede integrar desde el tarball generado en este repositorio:
+Mientras tanto se puede integrar desde el repositorio público de GitHub o desde el tarball generado en este repositorio:
 
 ```bash
-# En la raíz de AnunciosApklis
+# 1) Clonar y generar el tarball
+git clone https://github.com/RasorDev/AnunciosApklis.git
+cd AnunciosApklis
 npm install
 npm run pack:lib
 # Genera artifacts/react-native-apklis-ads-1.0.0.tgz
 
-# En la app anfitriona
+# 2) En la app anfitriona
 npm install /ruta/a/AnunciosApklis/artifacts/react-native-apklis-ads-1.0.0.tgz
 npx expo install expo-sqlite react-native-safe-area-context
 ```

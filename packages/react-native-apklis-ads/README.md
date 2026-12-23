@@ -18,7 +18,7 @@ npx expo install expo-sqlite react-native-safe-area-context
 
 Dependencias peer: `react >= 18`, `react-native >= 0.72`, `expo-sqlite >= 15`, `react-native-safe-area-context >= 4`.
 
-Mientras no esté publicado en npm, se puede instalar el tarball generado con `npm run pack:lib` desde el repositorio `AnunciosApklis`.
+Mientras no esté publicado en npm, se puede instalar el tarball generado con `npm run pack:lib` desde el repositorio público `https://github.com/RasorDev/AnunciosApklis`.
 
 ## Uso
 

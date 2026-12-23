@@ -1,22 +1,20 @@
+# Dependencias y artefactos de build (no se suben)
 node_modules/
+dist/
+packages/*/dist/
+web-build/
+coverage/
+*.tgz
+*.tsbuildinfo
+expo-env.d.ts
+.eslintcache
+
+# Entorno local y secretos (nunca subir .env reales ni credenciales)
 .env
 .env.*
 !.env.example
-AGENTS.md
-MEMORY.md
-secretos/
 secrets/
-.env-tunnel*
-.expo-tunnel.log
-.expo-tunnel.pid
-artifacts/
-
-.expo/
-dist/
-web-build/
-expo-env.d.ts
-*.tsbuildinfo
-
+secretos/
 *.jks
 *.keystore
 *.p8
@@ -24,8 +22,25 @@ expo-env.d.ts
 *.key
 *.pem
 *.mobileprovision
+.env-tunnel*
+
+# Expo / Metro / logs locales
+.expo/
+.expo-shared/
 .metro-health-check*
+.expo-tunnel.log
+.expo-tunnel.pid
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Artefactos generados por el proyecto
+artifacts/
+AGENTS.md
+MEMORY.md
+
+# Editores y sistema operativo
 .DS_Store
+.idea/
+.vscode/
