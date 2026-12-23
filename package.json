@@ -1,0 +1,22 @@
+{
+  "name": "anuncios-apklis",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Librería de anuncios Apklis para aplicaciones Android en React Native y app de demostración.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build:lib": "npm run build -w react-native-apklis-ads",
+    "typecheck": "npm run build:lib && npm run typecheck -w react-native-apklis-ads && npm run typecheck -w demo",
+    "test": "npm run test -w react-native-apklis-ads",
+    "demo:start": "npm run build:lib && npm run start -w demo",
+    "demo:tunnel": "npm run build:lib && npm run start:tunnel -w demo",
+    "pack:lib": "npm run build:lib && mkdir -p artifacts && npm pack -w react-native-apklis-ads --pack-destination artifacts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.23.16"
+  }
+}
